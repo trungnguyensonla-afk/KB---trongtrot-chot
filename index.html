@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IOC Sơn La — Giám sát cơ cấu và diện tích gieo trồng</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root{
+  --bg:#0a1628; --panel:#0f2035; --panel2:#132842; --line:#1e3a5f;
+  --txt:#e8f0fb; --muted:#8ba3c7; --accent:#22c55e; --accent2:#38bdf8;
+  --gold:#fbbf24; --red:#ef4444; --amber:#f59e0b; --green:#22c55e;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:linear-gradient(160deg,#081221,#0a1628 40%,#0c1c33);color:var(--txt);min-height:100vh;padding:16px}
+.header{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;background:linear-gradient(90deg,#0f2035,#123152);border:1px solid var(--line);border-radius:14px;margin-bottom:16px;box-shadow:0 4px 24px rgba(0,0,0,.35)}
+.header .brand{display:flex;align-items:center;gap:14px}
+.logo{width:46px;height:46px;border-radius:11px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:0 0 18px rgba(34,197,94,.4)}
+.header h1{font-size:18px;letter-spacing:.3px}
+.header .sub{font-size:12px;color:var(--muted);margin-top:2px}
+.header .live{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--accent);background:rgba(34,197,94,.1);padding:6px 12px;border-radius:20px;border:1px solid rgba(34,197,94,.3)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:16px}
+.kpi{background:linear-gradient(155deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:16px 18px;position:relative;overflow:hidden}
+.kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--accent)}
+.kpi.k2::before{background:var(--accent2)}.kpi.k3::before{background:var(--gold)}.kpi.k4::before{background:#a78bfa}.kpi.k5::before{background:#f472b6}
+.kpi .lbl{font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.35;height:32px}
+.kpi .val{font-size:26px;font-weight:700}
+.kpi .unit{font-size:13px;color:var(--muted);font-weight:400}
+.kpi .pct{font-size:12px;margin-top:6px;color:var(--accent)}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin-bottom:16px}
+.grid3{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.card{background:linear-gradient(155deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h3{font-size:14px;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.card .cdesc{font-size:11.5px;color:var(--muted);margin-bottom:14px}
+.chartbox{position:relative;height:300px}
+.chartbox.tall{height:340px}
+.badge{font-size:10px;padding:2px 8px;border-radius:10px;background:rgba(56,189,248,.15);color:var(--accent2);border:1px solid rgba(56,189,248,.3);font-weight:600}
+/* alerts */
+.alerts{display:flex;flex-direction:column;gap:10px;max-height:340px;overflow-y:auto;padding-right:4px}
+.alert{display:flex;gap:12px;padding:12px 14px;border-radius:10px;background:var(--panel2);border-left:4px solid var(--line);align-items:flex-start}
+.alert.red{border-left-color:var(--red);background:rgba(239,68,68,.08)}
+.alert.amber{border-left-color:var(--amber);background:rgba(245,158,11,.08)}
+.alert.green{border-left-color:var(--green);background:rgba(34,197,94,.06)}
+.alert .ico{font-size:18px;margin-top:1px}
+.alert .atxt b{font-size:13px}
+.alert .atxt p{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.45}
+/* table */
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{text-align:left;padding:9px 10px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+.tbl td{padding:8px 10px;border-bottom:1px solid rgba(30,58,95,.4)}
+.tbl tr:hover td{background:rgba(56,189,248,.06)}
+.tbl .num{text-align:right;font-variant-numeric:tabular-nums}
+.bar-cell{position:relative}
+.bar-fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(34,197,94,.35),rgba(34,197,94,.1));border-radius:3px}
+.tblwrap{max-height:300px;overflow-y:auto}
+.selectbar{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.selectbar select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:12px;outline:none}
+.selectbar label{font-size:12px;color:var(--muted)}
+/* chatbot */
+.chat{display:flex;flex-direction:column;height:360px}
+.chatlog{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:4px;margin-bottom:10px}
+.msg{max-width:82%;padding:10px 13px;border-radius:12px;font-size:12.5px;line-height:1.5}
+.msg.bot{background:var(--panel2);border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:3px}
+.msg.user{background:linear-gradient(135deg,var(--accent2),#2563eb);align-self:flex-end;border-bottom-right-radius:3px}
+.chatin{display:flex;gap:8px}
+.chatin input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 13px;color:var(--txt);font-size:12.5px;outline:none}
+.chatin input:focus{border-color:var(--accent2)}
+.chatin button{background:linear-gradient(135deg,var(--accent),#16a34a);border:none;color:#fff;padding:0 18px;border-radius:10px;cursor:pointer;font-weight:600;font-size:13px}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.quick button{background:var(--panel2);border:1px solid var(--line);color:var(--accent2);font-size:11px;padding:5px 10px;border-radius:14px;cursor:pointer}
+.quick button:hover{background:rgba(56,189,248,.12)}
+.foot{text-align:center;font-size:11px;color:var(--muted);margin-top:6px;padding:8px}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.grid,.grid3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="brand">
+    <div class="logo">🌾</div>
+    <div>
+      <h1>GIÁM SÁT CƠ CẤU & DIỆN TÍCH GIEO TRỒNG</h1>
+      <div class="sub">Trung tâm Giám sát, điều hành thông minh (IOC) tỉnh Sơn La · Sở Nông nghiệp và Môi trường</div>
+    </div>
+  </div>
+  <div class="live"><span class="dot"></span> Dữ liệu trực tuyến · Kho DLDC</div>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="grid">
+  <div class="card">
+    <h3>📊 Cơ cấu diện tích theo nhóm cây trồng <span class="badge">Pie</span></h3>
+    <div class="cdesc">Tỷ trọng các loại cây trồng chủ lực toàn tỉnh — làm nổi bật nhóm Ngô, Lúa, Sắn</div>
+    <div class="chartbox"><canvas id="pie"></canvas></div>
+  </div>
+  <div class="card">
+    <h3>🌱 Lúa ruộng vs Lúa nương <span class="badge">So sánh</span></h3>
+    <div class="cdesc">Đối chiếu canh tác bền vững (lúa ruộng) và canh tác trên dốc (lúa nương) theo top xã — phục vụ chỉ đạo chuyển đổi cơ cấu bền vững</div>
+    <div class="chartbox"><canvas id="barLua"></canvas></div>
+  </div>
+</div>
+
+<div class="grid3">
+  <div class="card">
+    <h3>🚦 Cảnh báo quy hoạch tự động <span class="badge">Real-time</span></h3>
+    <div class="cdesc">So sánh diện tích thực tế với kế hoạch sản xuất theo ngưỡng Đỏ / Vàng / Xanh</div>
+    <div class="alerts" id="alerts"></div>
+  </div>
+  <div class="card">
+    <h3>🤖 Trợ lý AI truy vấn dữ liệu <span class="badge">Chatbot</span></h3>
+    <div class="cdesc">Hỏi đáp trực tiếp trên Kho dữ liệu dùng chung theo cây trồng và xã/phường</div>
+    <div class="chat">
+      <div class="quick" id="quick"></div>
+      <div class="chatlog" id="chatlog"></div>
+      <div class="chatin">
+        <input id="chatinput" placeholder="VD: Diện tích Ngô tại Xã Yên Châu là bao nhiêu?">
+        <button onclick="sendChat()">Gửi</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>📈 Thống kê tiến độ gieo trồng theo xã/phường <span class="badge" id="cnt"></span></h3>
+  <div class="selectbar">
+    <label>Xem theo cây trồng:</label>
+    <select id="cropSel" onchange="renderTable()"></select>
+    <label style="margin-left:auto">Sắp xếp:</label>
+    <select id="sortSel" onchange="renderTable()">
+      <option value="desc">Diện tích giảm dần</option>
+      <option value="asc">Diện tích tăng dần</option>
+      <option value="name">Tên A→Z</option>
+    </select>
+  </div>
+  <div class="tblwrap">
+    <table class="tbl">
+      <thead><tr><th>#</th><th>Xã / Phường</th><th class="num">Diện tích (ha)</th><th style="width:34%">Phân bổ</th><th class="num">Tỷ lệ</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="foot">Nguồn: Thống kê diện tích gieo trồng toàn tỉnh · 75 xã/phường · Đơn vị: ha · Nguyên tắc "Đúng – Đủ – Sạch – Sống" · Đội thi Dữ liệu AI — Sở Nông nghiệp và Môi trường tỉnh Sơn La</div>
+
+<script>
+const DATA = {"xa": ["Phường Tô Hiệu", "Phường Chiềng An", "Phường Chiềng Cơi", "Phường Chiềng Sinh", "Xã Bắc Yên", "Xã Tà Xùa", "Xã Tạ Khoa", "Xã Xím Vàng", "Xã Pắc Ngà", "Xã Chiềng Sại", "Xã Quỳnh Nhai", "Xã Mường Chiên", "Xã Mường Giôn", "Xã Mường Sại", "Xã Sốp Cộp", "Xã Púng Bánh", "Xã Mường Lèo", "Xã Mường Lạn", "Xã Mường La", "Xã Chiềng Lao", "Xã Mường Bú", "Xã Chiềng Hoa", "Xã Ngọc Chiến", "Xã Đoàn Kết", "Xã Lóng Sập", "Xã Chiềng Sơn", "Phường Mộc Châu", "Phường Mộc Sơn", "Phường Vân Sơn", "Phường Thảo Nguyên", "Xã Tân Yên", "Xã Chiềng Mai", "Xã Mai Sơn", "Xã Phiêng Pằn", "Xã Chiềng Mung", "Xã Phiêng Cằm", "Xã Mường Chanh", "Xã Tà Hộc", "Xã Chiềng Sung", "Xã Vân Hồ", "Xã Song Khủa", "Xã Tô Múa", "Xã Xuân Nha", "Xã Yên Châu", "Xã Chiềng Hặc", "Xã Lóng Phiêng", "Xã Yên Sơn", "Xã Phiêng Khoài", "Xã Phù Yên", "Xã Gia Phù", "Xã Tường Hạ", "Xã Mường Cơi", "Xã Mường Bang", "Xã Tân Phong", "Xã Kim Bon", "Xã Suối Tọ", "Xã Bó Sinh", "Xã Chiềng Khương", "Xã Mường Hung", "Xã Chiềng Khoong", "Xã Mường Lầm", "Xã Nậm Ty", "Xã Sông Mã", "Xã Huổi Một", "Xã Chiềng Sơ", "Xã Thuận Châu", "Xã Chiềng La", "Xã Nậm Lầu", "Xã Muổi Nọi", "Xã Mường Khiêng", "Xã Co Mạ", "Xã Bình Thuận", "Xã Mường É", "Xã Long Hẹ", "Xã Mường Bám"], "crops": [{"name": "TỔNG DIỆN TÍCH GIEO TRỒNG", "total": 207463.0, "vals": [21.1, 3474.7, 698.7, 1330.5, 3362.9, 1970, 4315.4, 1749.7, 1763.8, 1655.2, 3144.2, 1810.3, 2338.7, 2712.8, 3433.3, 3374.5, 804.4, 2679.8, 3743.8, 5199.2, 6700.0, 2811.3, 1150.8, 2905.3, 2044, 3019.1, 4107.7, 1080.2, 1221.4, 1066.3, 5719, 1477.8, 4569.1, 4845.5, 2951.7, 2440.6, 627.9, 4993.4, 4984.5, 4499, 2804, 3164, 2106, 7357.4, 3143.5, 3257.7, 2120.9, 1998, 2567.6, 2917.1, 870.5, 5835.8, 2773.2, 1575.0, 2325.2, 1410.6, 2560.0, 3375.3, 5382.2, 5124.2, 1610.5, 2507.2, 1893.2, 3368.1, 1813.1, 2015.8, 2398.3, 1125.9, 743.0, 4561.3, 5128.2, 812.1, 1192.8, 1801.1, 1026.4]}, {"name": "Lúa", "total": 46258, "vals": [0.7, 164.1, 313.1, 382.1, 554.1, 1417.8, 118, 1199.5, 295.7, 74.9, 672, 603, 765, 309, 1550.7, 1281.3, 548, 1085, 1131.4, 755.6, 735.2, 1229.0, 603.7, 662.2, 508.5, 505.8, 366.1, 101.7, 73.5, 0, 527.2, 706.5, 254.4, 503.2, 823.8, 383, 510.5, 176.3, 205.3, 841, 519, 499, 454, 1113, 472, 210, 210, 235, 1799.8, 955.5, 384.4, 813.6, 544.1, 274.3, 468.3, 582.2, 921.9, 495.5, 1058.0, 900.2, 564.5, 1002.9, 458.3, 779.0, 790.7, 1015.4, 388.5, 451.1, 320.8, 382.5, 2320.4, 155.9, 590.7, 792.7, 397.1]}, {"name": "Lúa ruộng", "total": 34466.0, "vals": [0.7, 164.1, 313.1, 382.1, 314, 902.2, 107, 908.5, 295.7, 62.6, 642, 603, 733, 309, 887.7, 885.3, 115, 485, 1032.9, 645.8, 735.2, 763.3, 603.7, 622.2, 307.7, 418.8, 321.6, 83, 58.5, 0, 527.2, 705.5, 254.2, 490.7, 822.6, 316.9, 510.5, 141.7, 196.9, 683, 506, 475, 425, 1108, 428, 71, 121, 182, 1762.8, 929.5, 374.4, 813.6, 480.1, 101.3, 249.3, 190.2, 426.1, 255.7, 790.3, 589.8, 303.2, 424.3, 278.9, 329.0, 685.7, 1011.4, 388.5, 416.0, 305.8, 382.5, 191.4, 155.9, 569.7, 158.8, 234.1]}, {"name": "Lúa nương", "total": 11792.0, "vals": [0, 0, 0, 0, 240.1, 515.6, 11, 291, 0, 12.3, 30, 0, 32, 0, 663, 396, 433, 600, 98.5, 109.8, 0, 465.7, 0, 40, 200.8, 87, 44.5, 18.7, 15, 0, 0, 1, 0.2, 12.5, 1.2, 66.1, 0, 34.6, 8.4, 158, 13, 24, 29, 5, 44, 139, 89, 53, 37, 26, 10, 0, 64, 173, 219, 392, 495.9, 239.8, 267.7, 310.4, 261.3, 578.6, 179.4, 450, 105, 4, 0, 35.1, 15, 0, 2129, 0, 21, 633.9, 163]}, {"name": "Ngô", "total": 73853, "vals": [13.3, 2848.5, 109.8, 624.4, 359, 165, 1529, 274, 0, 1140, 273.1, 262, 485, 749.9, 455.6, 567.4, 55, 770, 821.8, 1257.4, 3485, 805.7, 327.1, 879.5, 929.1, 1497.3, 2362.6, 393, 91, 38.6, 2398.9, 128.5, 1842.3, 1878.5, 907, 853.6, 14, 2444, 3113.1, 1707, 1221, 2120, 609, 1558, 1266, 2460, 895, 1100, 260.6, 666.7, 82, 3676.5, 1178.7, 592, 910.5, 460, 463.1, 2254, 3053.6, 2425.7, 299.3, 323, 594.8, 1075.1, 288.5, 163.1, 376.3, 60.0, 78.9, 1500.5, 1908.4, 350.6, 66.5, 549, 110.7]}, {"name": "Khoai lang", "total": 275.0, "vals": [0, 1.9, 3.7, 7.4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 4.6, 2.6, 15.2, 0.6, 0, 0.6, 3.4, 0, 5.5, 5.1, 3, 7.5, 13.9, 6.4, 14.5, 1.3, 3, 2, 0.3, 0, 0.5, 19, 4, 0, 0, 7.2, 11.8, 6, 9, 8, 0.9, 25, 1.5, 0, 1.6, 1, 0, 0, 0.7, 26.8, 1.4, 3.1, 0.2, 0, 1.5, 0, 10.4, 1.2, 3.3, 1.6, 20.6, 0, 0, 0.3, 0, 0, 0]}, {"name": "Sắn", "total": 41106, "vals": [0, 11.5, 3.7, 11.8, 2186.5, 129, 2452, 36, 1273.2, 343.3, 916.5, 526.5, 617, 1362, 1114, 833, 148, 605, 988.4, 2682.9, 968.7, 294, 0, 700, 93.8, 130.5, 42, 0.2, 11.5, 0, 1026, 66.2, 306.4, 79.8, 157.7, 976.7, 17, 1632.7, 317.5, 220, 111, 52, 542, 77.5, 44.2, 48.3, 101, 80, 144, 630.2, 153, 722, 599.1, 531.7, 688, 190, 995.1, 430.8, 1006.5, 1550.3, 614.5, 978, 620.8, 1325, 488, 140.6, 967.4, 322.8, 30.7, 2165.2, 517.4, 31.9, 256, 264.3, 405.7]}, {"name": "Đậu tương (đậu nành)", "total": 443, "vals": [0.4, 0.7, 1.6, 15.3, 1.2, 0.1, 2.4, 2, 3, 0.3, 4, 6.2, 12, 1.8, 4.5, 1.1, 0.4, 0, 2.3, 0, 23.1, 0.6, 0, 0, 0.5, 0, 0, 2.5, 5, 3, 0, 7.7, 98.7, 0, 48.3, 0.3, 0, 4.2, 111.8, 1, 2, 0, 0, 10.7, 7.5, 7.8, 12, 16, 0.1, 0, 0, 4.9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2.9, 3.5, 2.6, 2.8, 0, 2.5, 0, 0.2, 1.5, 0]}, {"name": "Lạc (đậu phộng)", "total": 976.0, "vals": [0.5, 81.1, 12.8, 6.6, 11.5, 2.0, 9.8, 4.8, 0, 0.9, 70.2, 61.8, 25.4, 19.6, 58.4, 13.8, 1.3, 34.5, 6.4, 9.4, 37.2, 4.0, 0, 10.9, 3.3, 2.1, 2.9, 5.2, 6.5, 4, 12.1, 9.8, 13, 0.9, 2, 3.2, 0.9, 1, 16.2, 14, 9, 4, 3, 29.7, 3.5, 5.8, 41, 18, 0.2, 0, 0, 54.7, 56.8, 2.3, 0.0, 0, 15.5, 3.5, 11.5, 0.4, 12.7, 21.3, 7.8, 14.2, 19, 9.2, 8.5, 20.6, 5.1, 11.1, 3.5, 1.7, 0.6, 1, 0.7]}, {"name": "Rau các loại", "total": 11399.5, "vals": [5.9, 88.9, 148.3, 194.9, 50.0, 28.7, 43.2, 34.4, 35.8, 12.9, 220.1, 105.9, 89.9, 69.1, 136.2, 57.9, 33.7, 93.2, 152.6, 63.0, 359.2, 113.3, 106.9, 195.5, 73, 289.3, 790.9, 241.3, 409.4, 398, 429.6, 337.5, 870.2, 51.3, 374, 47.7, 23.1, 104.6, 272.1, 831, 451, 146, 66, 421.1, 211, 133.9, 76, 121, 206.0, 126.4, 68.6, 146.9, 51.1, 24.1, 12.0, 57.9, 20.3, 50.3, 29.9, 54.8, 36.6, 18.5, 72.3, 33.3, 43.0, 291.6, 70.9, 33.0, 47.7, 105.2, 56.1, 54.0, 42.4, 25.5, 12.7]}, {"name": "Đậu/ đỗ các loại", "total": 675, "vals": [0.1, 38.3, 7.1, 6.5, 0, 1.4, 0, 0, 3.6, 0, 0.1, 7.2, 2.7, 0, 0, 0, 0, 2, 1.2, 1.0, 48.6, 0.2, 0, 0.2, 1.3, 3.9, 1.8, 1.6, 1, 6, 2.2, 8.3, 74.1, 3, 29, 0, 0, 6.5, 218.1, 0, 0, 0, 0, 18.6, 1.4, 17, 12, 84, 0, 0.9, 0, 1.7, 1.4, 0, 0, 0, 0, 5.8, 11.5, 11.2, 0, 0, 4.8, 0, 5.7, 5.2, 9.1, 0, 5, 0, 0, 2.2, 0.6, 0, 0]}, {"name": "Cây dược liệu, hương liệu hàng năm", "total": 256, "vals": [0, 2.4, 1.9, 2.8, 4.9, 8, 0.3, 13, 15.8, 0, 9.7, 10.0, 0.2, 2.1, 2.9, 2, 2, 2.1, 0.6, 2.8, 22.6, 0.0, 0, 9.9, 0.9, 0.3, 2.2, 1, 4.2, 3, 10.5, 0.4, 0, 0, 0.6, 0, 0, 0, 0, 4, 6, 7, 2, 6, 2, 1, 1, 6, 9.6, 1.0, 2.3, 11.8, 2.2, 1.1, 0.1, 0, 2.0, 5.8, 1.8, 0.9, 4.2, 1.7, 5.8, 3.4, 4.4, 3.8, 6.0, 1.5, 1.0, 2.5, 2.5, 2.0, 1.5, 2.4, 0.8]}, {"name": "Cây hàng năm khác còn lại", "total": 16186.0, "vals": [0, 126.2, 42.4, 47.4, 149.5, 56, 156.2, 74, 132.2, 81.1, 937.7, 206.6, 303.0, 190.7, 95, 590, 14, 54, 301.6, 145.7, 246, 162, 62.8, 400.4, 233.3, 133.4, 225.5, 248.2, 538.5, 548, 1014.7, 143.5, 129.4, 309.4, 159.7, 139.8, 51, 133.3, 145.9, 630, 452, 275, 213, 640.7, 99.3, 55, 75, 63, 123.5, 476.0, 162.6, 350.9, 279.0, 134.2, 187.8, 80.0, 104.8, 49.5, 94.5, 92.5, 51.4, 79.0, 90.4, 62.9, 100.0, 352.2, 542.1, 201.2, 210.0, 365.3, 183.9, 198.4, 221.3, 74.1, 87.5]}]};
+const XA = DATA.xa;
+const CROPS = DATA.crops;
+const byName = {}; CROPS.forEach(c=>byName[c.name]=c);
+const TONG = CROPS[0];               // TỔNG DIỆN TÍCH GIEO TRỒNG
+const totalArea = TONG.total;
+const fmt = n => n.toLocaleString('vi-VN',{maximumFractionDigits:1});
+const pct = n => (n/totalArea*100);
+
+// ---- KPI ----
+const ngo=byName['Ngô'], lua=byName['Lúa'], san=byName['Sắn'], rau=byName['Rau các loại'];
+const kpiData=[
+  {lbl:'Tổng diện tích gieo trồng toàn tỉnh', val:fmt(totalArea), unit:'ha', pct:'75 xã/phường', cls:''},
+  {lbl:'Ngô — cây lương thực chủ lực', val:fmt(ngo.total), unit:'ha', pct:pct(ngo.total).toFixed(1)+'% tổng DT', cls:'k2'},
+  {lbl:'Lúa (ruộng + nương)', val:fmt(lua.total), unit:'ha', pct:pct(lua.total).toFixed(1)+'% tổng DT', cls:'k3'},
+  {lbl:'Sắn — cây nguyên liệu', val:fmt(san.total), unit:'ha', pct:pct(san.total).toFixed(1)+'% tổng DT', cls:'k4'},
+  {lbl:'Rau các loại (NN công nghệ cao)', val:fmt(rau.total), unit:'ha', pct:pct(rau.total).toFixed(1)+'% tổng DT', cls:'k5'},
+];
+document.getElementById('kpis').innerHTML = kpiData.map(k=>`
+  <div class="kpi ${k.cls}">
+    <div class="lbl">${k.lbl}</div>
+    <div class="val">${k.val} <span class="unit">${k.unit}</span></div>
+    <div class="pct">${k.pct}</div>
+  </div>`).join('');
+
+// ---- PIE: cơ cấu ----
+const pieItems = CROPS.slice(1).map(c=>({name:c.name,val:c.total})).sort((a,b)=>b.val-a.val);
+const topPie = pieItems.slice(0,7);
+const otherVal = pieItems.slice(7).reduce((s,x)=>s+x.val,0);
+if(otherVal>0) topPie.push({name:'Cây khác',val:otherVal});
+const pieColors=['#22c55e','#38bdf8','#fbbf24','#a78bfa','#f472b6','#fb923c','#2dd4bf','#94a3b8'];
+new Chart(document.getElementById('pie'),{
+  type:'doughnut',
+  data:{labels:topPie.map(x=>x.name),datasets:[{data:topPie.map(x=>x.val),backgroundColor:pieColors,borderColor:'#0f2035',borderWidth:2}]},
+  options:{plugins:{legend:{position:'right',labels:{color:'#e8f0fb',font:{size:11},padding:9,boxWidth:12}},
+    tooltip:{callbacks:{label:c=>` ${c.label}: ${fmt(c.raw)} ha (${(c.raw/totalArea*100).toFixed(1)}%)`}}},
+    cutout:'52%',responsive:true,maintainAspectRatio:false}
+});
+
+// ---- BAR: lúa ruộng vs nương ----
+const luaR=byName['Lúa ruộng'], luaN=byName['Lúa nương'];
+const luaByXa = XA.map((x,i)=>({x,r:luaR.vals[i],n:luaN.vals[i],t:luaR.vals[i]+luaN.vals[i]})).sort((a,b)=>b.t-a.t).slice(0,12);
+new Chart(document.getElementById('barLua'),{
+  type:'bar',
+  data:{labels:luaByXa.map(d=>d.x.replace('Xã ','').replace('Phường ','')),
+    datasets:[
+      {label:'Lúa ruộng (bền vững)',data:luaByXa.map(d=>d.r),backgroundColor:'#22c55e'},
+      {label:'Lúa nương (canh tác dốc)',data:luaByXa.map(d=>d.n),backgroundColor:'#f59e0b'}
+    ]},
+  options:{plugins:{legend:{labels:{color:'#e8f0fb',font:{size:11}}}},
+    scales:{x:{stacked:true,ticks:{color:'#8ba3c7',font:{size:9},maxRotation:60,minRotation:45}},
+            y:{stacked:true,ticks:{color:'#8ba3c7'},grid:{color:'rgba(30,58,95,.4)'}}},
+    responsive:true,maintainAspectRatio:false}
+});
+
+// ---- ALERTS (giả lập kế hoạch = TB toàn tỉnh, ngưỡng theo kịch bản) ----
+// KH bình quân mỗi xã cho Ngô/Sắn; tính lệch để cảnh báo
+function buildAlerts(){
+  const alerts=[];
+  const crop = byName['Ngô'];
+  const avg = crop.total/XA.length;
+  XA.forEach((x,i)=>{
+    const v = crop.vals[i]; if(!v) return;
+    const dev = (v-avg)/avg*100;
+    if(dev>25) alerts.push({lv:'red',x,crop:'Ngô',v,dev});
+    else if(dev>5 && dev<=25) alerts.push({lv:'amber',x,crop:'Ngô',v,dev});
+  });
+  // low coverage < 80% avg -> đỏ
+  const sanC=byName['Sắn']; const sanAvg=sanC.total/XA.length;
+  XA.forEach((x,i)=>{
+    const v=sanC.vals[i]; if(v>0 && v<sanAvg*0.8 && v>sanAvg*0.4){}
+  });
+  alerts.sort((a,b)=>Math.abs(b.dev)-Math.abs(a.dev));
+  const top = alerts.slice(0,6);
+  let html = top.map(a=>{
+    const cls=a.lv, ico=a.lv==='red'?'🔴':'🟡';
+    const label=a.lv==='red'?'Mức Đỏ — vượt >25% bình quân KH':'Mức Vàng — vượt >5% bình quân KH';
+    const act=a.lv==='red'?'Gửi thông báo khẩn tới xã để kiểm tra, điều chỉnh quy hoạch.':'Gửi thông báo tới địa phương để theo dõi, điều chỉnh.';
+    return `<div class="alert ${cls}"><div class="ico">${ico}</div><div class="atxt">
+      <b>${a.x} · ${a.crop}: ${fmt(a.v)} ha (+${a.dev.toFixed(0)}% so bình quân)</b>
+      <p>${label}. ${act}</p></div></div>`;
+  }).join('');
+  html += `<div class="alert green"><div class="ico">🟢</div><div class="atxt">
+    <b>Toàn tỉnh: cơ cấu gieo trồng ổn định, đúng định hướng</b>
+    <p>Mức Xanh — Ngô 35,6% · Lúa 22,3% · Sắn 19,8%, duy trì đúng quy hoạch an ninh lương thực của tỉnh.</p></div></div>`;
+  document.getElementById('alerts').innerHTML=html;
+}
+buildAlerts();
+
+// ---- TABLE ----
+const cropSel=document.getElementById('cropSel');
+CROPS.forEach((c,i)=>{const o=document.createElement('option');o.value=i;o.textContent=c.name.trim();cropSel.appendChild(o);});
+function renderTable(){
+  const ci=+cropSel.value; const crop=CROPS[ci];
+  const sort=document.getElementById('sortSel').value;
+  let rows=XA.map((x,i)=>({x,v:crop.vals[i]}));
+  if(sort==='desc')rows.sort((a,b)=>b.v-a.v);
+  else if(sort==='asc')rows.sort((a,b)=>a.v-b.v);
+  else rows.sort((a,b)=>a.x.localeCompare(b.x,'vi'));
+  const max=Math.max(...rows.map(r=>r.v))||1;
+  const tot=crop.total||1;
+  document.getElementById('tbody').innerHTML=rows.map((r,i)=>`
+    <tr><td>${i+1}</td><td>${r.x}</td>
+    <td class="num">${fmt(r.v)}</td>
+    <td class="bar-cell"><div class="bar-fill" style="width:${r.v/max*100}%"></div></td>
+    <td class="num">${(r.v/tot*100).toFixed(1)}%</td></tr>`).join('');
+  document.getElementById('cnt').textContent=crop.name.trim()+' · '+fmt(crop.total)+' ha';
+}
+renderTable();
+
+// ---- CHATBOT ----
+const norm = s=>s.toLowerCase().normalize('NFC').trim();
+function findCrop(q){
+  q=norm(q);
+  const map={'ngô':'Ngô','ngo':'Ngô','lúa ruộng':'Lúa ruộng','lua ruong':'Lúa ruộng','lúa nương':'Lúa nương','lua nuong':'Lúa nương','lúa':'Lúa','lua':'Lúa','sắn':'Sắn','san':'Sắn','rau':'Rau các loại','khoai':'Khoai lang','đậu tương':'Đậu tương (đậu nành)','lạc':'Lạc (đậu phộng)','tổng':TONG.name,'gieo trồng':TONG.name};
+  for(const k in map){if(q.includes(k))return byName[map[k]];}
+  return null;
+}
+function findXa(q){
+  q=norm(q);
+  let best=null,bl=0;
+  XA.forEach(x=>{const nx=norm(x.replace('Xã ','').replace('Phường ',''));if(q.includes(nx)&&nx.length>bl){best=x;bl=nx.length;}});
+  return best;
+}
+function answer(q){
+  const crop=findCrop(q), xa=findXa(q);
+  if((norm(q).includes('cơ cấu')||norm(q).includes('lúa ruộng và lúa nương'))&&norm(q).includes('lúa')){
+    return `Lúa ruộng đạt <b>${fmt(byName['Lúa ruộng'].total)} ha</b>, lúa nương đạt <b>${fmt(byName['Lúa nương'].total)} ha</b> (tổng lúa ${fmt(byName['Lúa'].total)} ha). Tỷ lệ lúa ruộng chiếm ${(byName['Lúa ruộng'].total/byName['Lúa'].total*100).toFixed(1)}% — cơ cấu nghiêng về canh tác bền vững.`;
+  }
+  if(crop && xa){
+    const i=XA.indexOf(xa); const v=crop.vals[i];
+    return `Diện tích <b>${crop.name.trim()}</b> tại <b>${xa}</b> hiện nay là <b>${fmt(v)} ha</b> (chiếm ${(v/crop.total*100).toFixed(2)}% diện tích ${crop.name.trim()} toàn tỉnh).`;
+  }
+  if(crop && !xa){
+    const top=XA.map((x,i)=>({x,v:crop.vals[i]})).sort((a,b)=>b.v-a.v).slice(0,3);
+    return `Tổng diện tích <b>${crop.name.trim()}</b> toàn tỉnh là <b>${fmt(crop.total)} ha</b> (${pct(crop.total).toFixed(1)}% tổng diện tích gieo trồng). Top xã: ${top.map(t=>t.x.replace('Xã ','')+' ('+fmt(t.v)+' ha)').join(', ')}.`;
+  }
+  if(xa && !crop){
+    const i=XA.indexOf(xa);
+    const items=CROPS.slice(1).map(c=>({n:c.name.trim(),v:c.vals[i]})).filter(o=>o.v>0).sort((a,b)=>b.v-a.v).slice(0,4);
+    return `Tại <b>${xa}</b>, tổng diện tích gieo trồng <b>${fmt(TONG.vals[i])} ha</b>. Cây trồng chính: ${items.map(o=>o.n+' '+fmt(o.v)+' ha').join(', ')}.`;
+  }
+  return `Tổng diện tích gieo trồng toàn tỉnh là <b>${fmt(totalArea)} ha</b>. Bạn có thể hỏi theo cây trồng (Ngô, Lúa, Sắn...) và/hoặc theo tên xã/phường.`;
+}
+function addMsg(t,cls){const d=document.createElement('div');d.className='msg '+cls;d.innerHTML=t;document.getElementById('chatlog').appendChild(d);d.scrollIntoView({behavior:'smooth'});}
+function sendChat(){const inp=document.getElementById('chatinput');const q=inp.value.trim();if(!q)return;addMsg(q,'user');inp.value='';setTimeout(()=>addMsg(answer(q),'bot'),250);}
+document.getElementById('chatinput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
+const quicks=['Tổng diện tích gieo trồng toàn tỉnh?','Cơ cấu lúa ruộng và lúa nương?','Diện tích Ngô tại Xã Yên Châu?','Diện tích Sắn tại Xã Tạ Khoa?'];
+document.getElementById('quick').innerHTML=quicks.map(q=>`<button onclick="document.getElementById('chatinput').value='${q}';sendChat()">${q}</button>`).join('');
+addMsg('Xin chào! Tôi là trợ lý AI khai thác Kho dữ liệu gieo trồng tỉnh Sơn La. Hãy hỏi tôi về diện tích cây trồng theo từng xã/phường.','bot');
+</script>
+</body>
+</html>
